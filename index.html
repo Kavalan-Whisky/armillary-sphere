@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>渾天儀 Armillary Sphere</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:#0b1020;color:#e8ecf8;line-height:1.6}
+header{padding:20px 16px 8px;max-width:980px;margin:auto}h1{margin:0;font-size:1.7rem}h2{font-size:1.15rem;margin:0 0 10px;color:#e8b34b}
+.sub{color:#a9b4d4}.wrap{max-width:980px;margin:auto;padding:12px 16px 32px;display:grid;gap:16px}
+.card{background:#141b33;border:1px solid #2c3a66;border-radius:14px;padding:16px}
+.note{background:#2a2110;border:1px solid #8a6a2a;border-radius:10px;padding:10px 14px;font-size:.92rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button.act{background:#e8b34b;color:#1a1408;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;font:inherit}
+button.chip{background:#1b2447;color:#e8ecf8;border:1px solid #3c4c86;border-radius:999px;padding:7px 14px;cursor:pointer;font:inherit}
+button.chip.on{background:#e8b34b;color:#1a1408;font-weight:700}
+canvas{display:block;margin:auto;max-width:100%;height:auto;background:radial-gradient(circle at 50% 42%,#1a2450,#0b1020 75%);border-radius:14px;touch-action:none;cursor:grab}
+label.ctl{display:flex;gap:10px;align-items:center;margin:9px 0}
+label.ctl span{min-width:92px}
+input[type=range]{flex:1;accent-color:#e8b34b;min-width:110px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{background:#0e1530;border:1px solid #2c3a66;border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.25rem;color:#ffd98a}.stat small{color:#a9b4d4}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.9rem;color:#c6cfe8}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.meta{color:#a9b4d4;font-size:.93rem}
+select{background:#0e1530;color:#e8ecf8;border:1px solid #3c4c86;border-radius:9px;padding:9px;font:inherit}
+footer{max-width:980px;margin:auto;padding:0 16px 36px;color:#8492ba;font-size:.88rem}
+@media(min-width:780px){.two{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;align-items:start}}
+</style>
+</head>
+<body>
+<header>
+<h1>🔭 渾天儀</h1>
+<p class="sub">古代天文儀器的數位重現：地平圈、子午圈、赤道圈、黃道圈交織成球，太陽沿黃道運行——拖曳旋轉它，調整緯度、日期與時刻。</p>
+</header>
+<div class="wrap">
+<div class="note">⚠️ <b>誠實標示：</b>本頁採<b>簡化球面天文模型</b>：太陽赤緯以黃赤交角 23.44° 與近似黃經計算，忽略均時差、經度時區、大氣折射與太陽視半徑，故日出／日落為<b>地方平太陽時近似值</b>（誤差可達十餘分鐘），不作曆法或導航依據。恆星位置以近似恆星時估算。</div>
+
+<div class="two">
+<section class="card">
+<h2>🌐 渾天儀（拖曳旋轉）</h2>
+<canvas id="sphere" width="560" height="560" aria-label="渾天儀立體投影"></canvas>
+<div class="legend" style="margin-top:10px">
+<span><i class="dot" style="background:#7bc47f"></i>地平圈</span>
+<span><i class="dot" style="background:#6ab0e8"></i>子午圈</span>
+<span><i class="dot" style="background:#e8e8e8"></i>赤道圈</span>
+<span><i class="dot" style="background:#e8b34b"></i>黃道圈</span>
+<span><i class="dot" style="background:#ffdf6b"></i>太陽</span>
+<span><i class="dot" style="background:#c9a7eb"></i>恆星指標</span>
+</div>
+<label class="ctl"><span>視角方位</span><input type="range" id="viewAz" min="-180" max="180" value="-32"><b id="viewAzVal"></b></label>
+<label class="ctl"><span>視角仰角</span><input type="range" id="viewEl" min="-80" max="80" value="24"><b id="viewElVal"></b></label>
+</section>
+
+<div style="display:grid;gap:16px">
+<section class="card">
+<h2>🧭 觀測設定</h2>
+<label class="ctl"><span>緯度</span><input type="range" id="latRange" min="-66" max="66" step="0.5" value="25"><b id="latVal"></b></label>
+<div class="row">
+<button class="chip" data-lat="25">台北 25°N</button>
+<button class="chip" data-lat="0">赤道 0°</button>
+<button class="chip" data-lat="51.5">倫敦 51.5°N</button>
+<button class="chip" data-lat="-33.9">雪梨 33.9°S</button>
+</div>
+<label class="ctl"><span>日期</span><input type="range" id="doyRange" min="1" max="365" value="172"><b id="doyVal"></b></label>
+<div class="row">
+<button class="chip" data-doy="80">🌱 春分</button>
+<button class="chip" data-doy="172">☀️ 夏至</button>
+<button class="chip" data-doy="266">🍂 秋分</button>
+<button class="chip" data-doy="355">❄️ 冬至</button>
+</div>
+<label class="ctl"><span>時刻</span><input type="range" id="timeRange" min="0" max="24" step="0.1" value="10"><b id="timeVal"></b></label>
+<div class="row"><button class="act" id="btnPlay">▶ 播放一天</button>
+<label class="meta"><input type="checkbox" id="chkStars" checked> 顯示恆星指標</label></div>
+</section>
+
+<section class="card">
+<h2>☀️ 太陽計算結果</h2>
+<div class="grid">
+<div class="stat"><small>太陽赤緯 δ</small><b id="stDec">–</b></div>
+<div class="stat"><small>日出（近似）</small><b id="stRise">–</b></div>
+<div class="stat"><small>日落（近似）</small><b id="stSet">–</b></div>
+<div class="stat"><small>晝長</small><b id="stDay">–</b></div>
+<div class="stat"><small>正午太陽高度</small><b id="stNoonAlt">–</b></div>
+<div class="stat"><small>目前高度／方位</small><b id="stAltAz">–</b></div>
+</div>
+<p class="meta" id="sunNote"></p>
+</section>
+
+<section class="card">
+<h2>⭐ 恆星指標（窺管）</h2>
+<div class="row"><select id="starSelect" aria-label="選擇恆星"></select></div>
+<p class="meta" id="starInfo"></p>
+</section>
+</div>
+</div>
+
+<section class="card">
+<h2>📐 原理速記</h2>
+<p>太陽赤緯 δ 隨黃經 λ 變化：sin δ = sin ε · sin λ（ε = 23.44° 黃赤交角）。日出時角 H₀ 滿足 <b>cos H₀ = −tan φ · tan δ</b>（φ 為緯度）；晝長 = 2H₀／15° 小時。當 |tan φ · tan δ| &gt; 1 時出現永晝或永夜——把緯度拉到 ±66°、選夏至或冬至試試。</p>
+</section>
+</div>
+<footer>
+<p><b>免責聲明：</b>本網站為非營利教育／資訊用途，天文計算為簡化近似模型，不構成曆法、導航或觀測依據；精確時刻請查閱中央氣象署或天文年曆。本頁不收集任何個人資料。</p>
+</footer>
+<script>
+"use strict";
+var EPS=23.44; /* obliquity, degrees */
+var STARS=[
+{id:"vega",name:"織女星 Vega",ra:18.616,dec:38.78,constellation:"天琴座"},
+{id:"altair",name:"牛郎星 Altair",ra:19.846,dec:8.87,constellation:"天鷹座"},
+{id:"polaris",name:"北極星 Polaris",ra:2.530,dec:89.26,constellation:"小熊座"},
+{id:"sirius",name:"天狼星 Sirius",ra:6.752,dec:-16.72,constellation:"大犬座"},
+{id:"betelgeuse",name:"參宿四 Betelgeuse",ra:5.919,dec:7.41,constellation:"獵戶座"},
+{id:"antares",name:"心宿二 Antares",ra:16.490,dec:-26.43,constellation:"天蠍座"},
+{id:"spica",name:"角宿一 Spica",ra:13.420,dec:-11.16,constellation:"室女座"},
+{id:"fomalhaut",name:"北落師門 Fomalhaut",ra:22.961,dec:-29.62,constellation:"南魚座"}
+];
+var PRESETS={equinoxSpring:80,solsticeSummer:172,equinoxAutumn:266,solsticeWinter:355};
+var state={lat:25,doy:172,time:10,viewAz:-32,viewEl:24,starId:"vega",showStars:true,playing:false};
+function $(id){return document.getElementById(id)}
+function rad(d){return d*Math.PI/180}
+function deg(r){return r*180/Math.PI}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function norm360(d){return ((d%360)+360)%360}
+function norm24(h){return ((h%24)+24)%24}
+/* approximate ecliptic longitude of the Sun: mean longitude + equation of
+   centre (1.915 sin g term), calibrated so lambda=0 at March equinox (~doy 80);
+   this keeps solstice/equinox declinations accurate to ~0.2 degrees */
+function eclipticLongitude(doy){
+  var d=doy+364.05;
+  var L=280.460+0.9856474*d;
+  var g=rad(norm360(357.529+0.9856003*d));
+  return norm360(L+1.915*Math.sin(g)+0.020*Math.sin(2*g));
+}
+function solarDeclination(doy){
+  return deg(Math.asin(Math.sin(rad(EPS))*Math.sin(rad(eclipticLongitude(doy)))));
+}
+function solarRA(doy){ /* hours */
+  var lam=rad(eclipticLongitude(doy));
+  return norm24(deg(Math.atan2(Math.cos(rad(EPS))*Math.sin(lam),Math.cos(lam)))/15);
+}
+/* sunrise hour angle; null => polar day/night */
+function sunriseHourAngle(lat,dec){
+  var c=-Math.tan(rad(lat))*Math.tan(rad(dec));
+  if(c<-1)return{polar:"day",hours:null};
+  if(c>1)return{polar:"night",hours:null};
+  return{polar:null,hours:deg(Math.acos(c))/15};
+}
+function sunTimes(lat,doy){
+  var dec=solarDeclination(doy),h=sunriseHourAngle(lat,dec);
+  if(h.polar)return{dec:dec,polar:h.polar,sunrise:null,sunset:null,dayLength:h.polar==="day"?24:0,noonAltitude:noonAltitude(lat,dec)};
+  return{dec:dec,polar:null,sunrise:12-h.hours,sunset:12+h.hours,
+    dayLength:2*h.hours,noonAltitude:noonAltitude(lat,dec)};
+}
+function noonAltitude(lat,dec){return 90-Math.abs(lat-dec)}
+/* altitude/azimuth from lat, dec, hour angle (degrees; azimuth from north, eastward) */
+function altAz(lat,dec,hourAngleDeg){
+  var phi=rad(lat),d=rad(dec),H=rad(hourAngleDeg);
+  var alt=Math.asin(clamp(Math.sin(d)*Math.sin(phi)+Math.cos(d)*Math.cos(phi)*Math.cos(H),-1,1));
+  var az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(phi)-Math.tan(d)*Math.cos(phi));
+  return{altitude:deg(alt),azimuth:norm360(deg(az)+180)};
+}
+function sunPosition(lat,doy,time){
+  var dec=solarDeclination(doy);
+  var ha=(time-12)*15;
+  var aa=altAz(lat,dec,ha);
+  return{dec:dec,ra:solarRA(doy),hourAngle:ha,altitude:aa.altitude,azimuth:aa.azimuth,
+    eclipticLongitude:eclipticLongitude(doy),aboveHorizon:aa.altitude>0};
+}
+/* approximate local sidereal time (hours): LST=noon RA at solar noon */
+function lstHours(doy,time){return norm24(solarRA(doy)+(time-12)*1.00278)}
+function starPosition(star,lat,doy,time){
+  var lst=lstHours(doy,time);
+  var haH=lst-star.ra; if(haH>12)haH-=24; if(haH<-12)haH+=24;
+  var aa=altAz(lat,star.dec,haH*15);
+  return{lst:lst,hourAngle:haH*15,altitude:aa.altitude,azimuth:aa.azimuth,visible:aa.altitude>0};
+}
+function findStar(id){for(var i=0;i<STARS.length;i++)if(STARS[i].id===id)return STARS[i];return null}
+/* ---------- 3D projection (orthographic) ----------
+   World axes: x=east, y=north, z=up (horizon frame).
+   Equatorial pole tilted by latitude toward north. */
+function eqToHorizon(raHours,decDeg,lat,doy,time){
+  /* unit vector via alt/az */
+  var lst=lstHours(doy,time),ha=(lst-raHours)*15;
+  var aa=altAz(lat,decDeg,ha);
+  return altAzToVec(aa.altitude,aa.azimuth);
+}
+function altAzToVec(alt,az){
+  var a=rad(alt),z=rad(az);
+  return{x:Math.cos(a)*Math.sin(z),y:Math.cos(a)*Math.cos(z),z:Math.sin(a)};
+}
+function decHaToVec(lat,dec,haDeg){
+  var aa=altAz(lat,dec,haDeg);return altAzToVec(aa.altitude,aa.azimuth);
+}
+function project(p,viewAz,viewEl,scale,cx,cy){
+  var az=rad(viewAz),el=rad(viewEl);
+  /* rotate about z, then tilt about x */
+  var x1=p.x*Math.cos(az)-p.y*Math.sin(az);
+  var y1=p.x*Math.sin(az)+p.y*Math.cos(az);
+  var y2=y1*Math.cos(el)-p.z*Math.sin(el);
+  var z2=y1*Math.sin(el)+p.z*Math.cos(el);
+  return{x:cx+x1*scale,y:cy-z2*scale,depth:y2};
+}
+function ringPoints(kind,n,lat,doy){
+  n=n||72;var pts=[],i,t;
+  for(i=0;i<=n;i++){t=i/n*Math.PI*2;
+    if(kind==="horizon")pts.push({x:Math.sin(t),y:Math.cos(t),z:0});
+    else if(kind==="meridian")pts.push({x:0,y:Math.cos(t),z:Math.sin(t)});
+    else if(kind==="equator"){ /* dec=0 circle: ha sweeps */
+      pts.push(decHaToVec(lat,0,deg(t)));}
+    else if(kind==="ecliptic"){ /* lambda sweeps; dec/ra from lambda, ha from lst at noon ref */
+      var lam=deg(t);
+      var dec=deg(Math.asin(Math.sin(rad(EPS))*Math.sin(rad(lam))));
+      var ra=norm24(deg(Math.atan2(Math.cos(rad(EPS))*Math.sin(rad(lam)),Math.cos(rad(lam))))/15);
+      pts.push(eqToHorizon(ra,dec,lat,doy,state.time));}
+    else if(kind==="tropicN")pts.push(decHaToVec(lat,EPS,deg(t)));
+    else if(kind==="tropicS")pts.push(decHaToVec(lat,-EPS,deg(t)));
+  }
+  return pts;
+}
+function fmtTime(h){
+  if(h==null||!isFinite(h))return"—";
+  h=norm24(h);var hh=Math.floor(h),mm=Math.floor((h-hh)*60);
+  return(hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm;
+}
+function fmtDur(h){
+  var hh=Math.floor(h),mm=Math.round((h-hh)*60);
+  if(mm===60){hh++;mm=0}
+  return hh+" 小時 "+mm+" 分";
+}
+function doyLabel(doy){
+  var months=[31,28,31,30,31,30,31,31,30,31,30,31],m=0;
+  while(doy>months[m]){doy-=months[m];m++}
+  return (m+1)+" 月 "+doy+" 日";
+}
+/* ---------- rendering ---------- */
+var ctxCache=null,ctxTried=false;
+function draw(){
+  var cv=$("sphere");if(!cv||!cv.getContext)return;
+  if(!ctxTried){ctxTried=true;try{ctxCache=cv.getContext("2d")}catch(e){ctxCache=null}}
+  var ctx=ctxCache;
+  if(!ctx)return; /* jsdom: no canvas backend */
+  var W=cv.width,H=cv.height,cx=W/2,cy=H/2,scale=Math.min(W,H)*0.42;
+  ctx.clearRect(0,0,W,H);
+  function strokeRing(kind,color,width){
+    var pts=ringPoints(kind,96,state.lat,state.doy);
+    /* draw back half faint, front half solid */
+    [false,true].forEach(function(front){
+      ctx.beginPath();var pen=false;
+      pts.forEach(function(p){
+        var q=project(p,state.viewAz,state.viewEl,scale,cx,cy);
+        var isFront=q.depth>=0;
+        if(isFront===front){if(!pen){ctx.moveTo(q.x,q.y);pen=true}else ctx.lineTo(q.x,q.y)}
+        else pen=false;
+      });
+      ctx.strokeStyle=color;ctx.globalAlpha=front?0.95:0.28;ctx.lineWidth=width;ctx.stroke();ctx.globalAlpha=1;
+    });
+  }
+  /* polar axis */
+  var poleN=decHaToVec(state.lat,90,0),poleS=decHaToVec(state.lat,-90,0);
+  var pn=project({x:poleN.x*1.18,y:poleN.y*1.18,z:poleN.z*1.18},state.viewAz,state.viewEl,scale,cx,cy);
+  var ps=project({x:poleS.x*1.18,y:poleS.y*1.18,z:poleS.z*1.18},state.viewAz,state.viewEl,scale,cx,cy);
+  ctx.beginPath();ctx.moveTo(ps.x,ps.y);ctx.lineTo(pn.x,pn.y);
+  ctx.strokeStyle="#8fa3d9";ctx.lineWidth=3;ctx.stroke();
+  ctx.fillStyle="#c6cfe8";ctx.font="14px sans-serif";ctx.fillText("北天極",pn.x+6,pn.y);
+  strokeRing("tropicN","#5a6ca8",1);strokeRing("tropicS","#5a6ca8",1);
+  strokeRing("equator","#e8e8e8",2);
+  strokeRing("ecliptic","#e8b34b",2.5);
+  strokeRing("meridian","#6ab0e8",2);
+  strokeRing("horizon","#7bc47f",3);
+  /* cardinal points */
+  [["北",0],["東",90],["南",180],["西",270]].forEach(function(c){
+    var q=project(altAzToVec(0,c[1]),state.viewAz,state.viewEl,scale*1.06,cx,cy);
+    ctx.fillStyle="#a9e8b0";ctx.font="bold 15px sans-serif";ctx.textAlign="center";
+    ctx.fillText(c[0],q.x,q.y+5);ctx.textAlign="left";
+  });
+  /* sun */
+  var sun=sunPosition(state.lat,state.doy,state.time);
+  var sv=altAzToVec(sun.altitude,sun.azimuth);
+  var sq=project(sv,state.viewAz,state.viewEl,scale,cx,cy);
+  ctx.beginPath();ctx.arc(sq.x,sq.y,13,0,Math.PI*2);
+  ctx.fillStyle=sun.aboveHorizon?"#ffdf6b":"#8a7a3a";ctx.fill();
+  ctx.strokeStyle="#e8a33a";ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle="#ffdf6b";ctx.font="bold 14px sans-serif";ctx.fillText("☀ 太陽",sq.x+17,sq.y+5);
+  /* star pointer */
+  if(state.showStars){
+    var star=findStar(state.starId);
+    var sp=starPosition(star,state.lat,state.doy,state.time);
+    var tv=altAzToVec(sp.altitude,sp.azimuth);
+    var tq=project(tv,state.viewAz,state.viewEl,scale,cx,cy);
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(tq.x,tq.y);
+    ctx.strokeStyle="#c9a7eb";ctx.setLineDash([5,4]);ctx.lineWidth=1.5;ctx.stroke();ctx.setLineDash([]);
+    ctx.beginPath();ctx.arc(tq.x,tq.y,6,0,Math.PI*2);
+    ctx.fillStyle=sp.visible?"#e6d4ff":"#6a5a8a";ctx.fill();
+    ctx.fillStyle="#e6d4ff";ctx.font="13px sans-serif";
+    ctx.fillText("★ "+star.name.split(" ")[0],tq.x+10,tq.y-8);
+  }
+  /* centre earth */
+  ctx.beginPath();ctx.arc(cx,cy,7,0,Math.PI*2);ctx.fillStyle="#6ab0e8";ctx.fill();
+}
+function render(){
+  $("latRange").value=state.lat;$("doyRange").value=state.doy;$("timeRange").value=state.time;
+  $("viewAz").value=state.viewAz;$("viewEl").value=state.viewEl;
+  $("latVal").textContent=Math.abs(state.lat).toFixed(1)+"°"+(state.lat>=0?"N":"S");
+  $("doyVal").textContent=doyLabel(state.doy);
+  $("timeVal").textContent=fmtTime(state.time);
+  $("viewAzVal").textContent=Math.round(state.viewAz)+"°";
+  $("viewElVal").textContent=Math.round(state.viewEl)+"°";
+  var t=sunTimes(state.lat,state.doy);
+  var sun=sunPosition(state.lat,state.doy,state.time);
+  $("stDec").textContent=t.dec.toFixed(2)+"°";
+  $("stRise").textContent=t.polar?(t.polar==="day"?"永晝":"永夜"):fmtTime(t.sunrise);
+  $("stSet").textContent=t.polar?(t.polar==="day"?"永晝":"永夜"):fmtTime(t.sunset);
+  $("stDay").textContent=fmtDur(t.dayLength);
+  $("stNoonAlt").textContent=t.noonAltitude.toFixed(1)+"°";
+  $("stAltAz").textContent=sun.altitude.toFixed(1)+"° / "+sun.azimuth.toFixed(0)+"°";
+  $("sunNote").textContent=t.polar?
+    (t.polar==="day"?"此緯度與日期出現永晝：太陽整日不落。":"此緯度與日期出現永夜：太陽整日不升。"):
+    "太陽目前"+(sun.aboveHorizon?"在地平線上":"在地平線下")+"，黃經 λ ≈ "+sun.eclipticLongitude.toFixed(1)+
+    "°，赤經 ≈ "+sun.ra.toFixed(2)+"h。時刻為地方平太陽時近似。";
+  var star=findStar(state.starId),sp=starPosition(star,state.lat,state.doy,state.time);
+  $("starSelect").value=state.starId;
+  $("starInfo").textContent=star.name+"（"+star.constellation+"）赤經 "+star.ra.toFixed(2)+"h、赤緯 "+
+    star.dec.toFixed(1)+"°；目前高度 "+sp.altitude.toFixed(1)+"°、方位 "+sp.azimuth.toFixed(0)+"°，"+
+    (sp.visible?"在地平線上（實際可見還需天夠暗）。":"在地平線下。")+
+    " 近似恆星時 LST ≈ "+fmtTime(sp.lst)+"。";
+  draw();
+}
+function setLat(v){state.lat=clamp(Number(v)||0,-90,90);render();return state.lat}
+function setDoy(v){state.doy=clamp(Math.round(Number(v)||1),1,365);render();return state.doy}
+function setTime(v){state.time=norm24(Number(v)||0);render();return state.time}
+function setView(az,el){state.viewAz=clamp(Number(az)||0,-180,180);
+  state.viewEl=clamp(Number(el)||0,-80,80);render();
+  return{viewAz:state.viewAz,viewEl:state.viewEl}}
+function selectStar(id){if(!findStar(id))return false;state.starId=id;render();return true}
+/* init */
+var sel=$("starSelect");
+STARS.forEach(function(s){var o=document.createElement("option");o.value=s.id;o.textContent=s.name+"（"+s.constellation+"）";sel.appendChild(o)});
+sel.addEventListener("change",function(){selectStar(sel.value)});
+$("latRange").addEventListener("input",function(e){setLat(e.target.value)});
+$("doyRange").addEventListener("input",function(e){setDoy(e.target.value)});
+$("timeRange").addEventListener("input",function(e){setTime(e.target.value)});
+$("viewAz").addEventListener("input",function(e){setView(e.target.value,state.viewEl)});
+$("viewEl").addEventListener("input",function(e){setView(state.viewAz,e.target.value)});
+Array.prototype.forEach.call(document.querySelectorAll("[data-lat]"),function(b){
+  b.addEventListener("click",function(){setLat(Number(b.dataset.lat))})});
+Array.prototype.forEach.call(document.querySelectorAll("[data-doy]"),function(b){
+  b.addEventListener("click",function(){setDoy(Number(b.dataset.doy))})});
+$("chkStars").addEventListener("change",function(e){state.showStars=e.target.checked;render()});
+var timer=null;
+$("btnPlay").addEventListener("click",function(){
+  state.playing=!state.playing;
+  $("btnPlay").textContent=state.playing?"⏸ 暫停":"▶ 播放一天";
+  if(state.playing){timer=setInterval(function(){setTime(state.time+0.1)},120)}
+  else if(timer){clearInterval(timer);timer=null}
+});
+(function(){ /* drag to rotate */
+  var cv=$("sphere"),drag=null;
+  cv.addEventListener("pointerdown",function(e){drag={x:e.clientX,y:e.clientY,az:state.viewAz,el:state.viewEl}});
+  cv.addEventListener("pointermove",function(e){if(!drag)return;
+    setView(drag.az+(e.clientX-drag.x)*0.4,drag.el+(e.clientY-drag.y)*0.3)});
+  ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
+    cv.addEventListener(ev,function(){drag=null})});
+})();
+render();
+window.__app={EPS:EPS,STARS:STARS,PRESETS:PRESETS,state:state,
+  eclipticLongitude:eclipticLongitude,solarDeclination:solarDeclination,solarRA:solarRA,
+  sunriseHourAngle:sunriseHourAngle,sunTimes:sunTimes,noonAltitude:noonAltitude,
+  altAz:altAz,sunPosition:sunPosition,lstHours:lstHours,starPosition:starPosition,
+  findStar:findStar,altAzToVec:altAzToVec,project:project,ringPoints:ringPoints,
+  fmtTime:fmtTime,fmtDur:fmtDur,doyLabel:doyLabel,
+  setLat:setLat,setDoy:setDoy,setTime:setTime,setView:setView,selectStar:selectStar,render:render};
+</script>
+</body>
+</html>
